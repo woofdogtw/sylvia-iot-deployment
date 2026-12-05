@@ -1,7 +1,7 @@
 services:
   mongodb:
     container_name: sylvia-mongodb
-    image: mongo:8.2.6
+    image: mongo:9.0.8
     restart: unless-stopped
     ports:
       - "27017:27017"
@@ -10,7 +10,7 @@ services:
 
   redis:
     container_name: sylvia-redis
-    image: redis:8.6.1-alpine
+    image: redis:8.12.1-alpine
     restart: unless-stopped
     ports:
       - "6379:6379"
@@ -19,7 +19,7 @@ services:
 
   rabbitmq:
     container_name: sylvia-rabbitmq
-    image: rabbitmq:4.2.5-management-alpine
+    image: rabbitmq:4.4.1-management-alpine
     restart: unless-stopped
     ports:
       - "5671:5671"
@@ -32,7 +32,7 @@ services:
 
   emqx:
     container_name: sylvia-emqx
-    image: emqx/emqx:6.2.0
+    image: emqx/emqx:6.3.3
     restart: unless-stopped
     ports:
       - "1883:1883"

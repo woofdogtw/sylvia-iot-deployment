@@ -317,12 +317,12 @@ EXISTING_API_KEY=$(grep -oP '"apiKey": "\K[^"]+' "$CONF_DIR/config.json5" || tru
 if [ -z "$EXISTING_API_KEY" ]; then
     echo ""
     echo "Waiting for EMQX..."
-    for i in {1..30}; do
+    for i in {1..90}; do
         if curl -sf http://localhost:18083/api/v5/status > /dev/null 2>&1; then
             echo "  EMQX ready"
             break
         fi
-        if [ $i -eq 30 ]; then
+        if [ $i -eq 90 ]; then
             echo "Error: EMQX did not become ready in time"
             exit 1
         fi
@@ -384,18 +384,21 @@ echo ""
 echo "Initializing platform data..."
 
 REDIRECT_URI="http%3A%2F%2Flocalhost%3A1080%2Fauth%2Foauth2%2Fredirect"
-LOGIN_STATE="response_type%3Dcode%26client_id%3Dpublic%26redirect_uri%3D${REDIRECT_URI}"
+# PKCE (S256) with base64url values without padding
+CODE_VERIFIER=$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\n')
+CODE_CHALLENGE=$(printf '%s' "$CODE_VERIFIER" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=\n')
+LOGIN_STATE="response_type%3Dcode%26client_id%3Dpublic%26redirect_uri%3D${REDIRECT_URI}%26code_challenge%3D${CODE_CHALLENGE}%26code_challenge_method%3DS256"
 
 SESSION_ID=$(curl -s -D - -o /dev/null -X POST "$BASE_URL/auth/oauth2/login" \
     -d "state=${LOGIN_STATE}&account=admin&password=admin" \
     | grep -oP 'session_id=\K[^&;]+' | tr -d '\r')
 
 AUTH_CODE=$(curl -s -D - -o /dev/null -X POST "$BASE_URL/auth/oauth2/authorize" \
-    -d "allow=yes&session_id=${SESSION_ID}&client_id=public&response_type=code&redirect_uri=${REDIRECT_URI}" \
+    -d "allow=yes&session_id=${SESSION_ID}&client_id=public&response_type=code&redirect_uri=${REDIRECT_URI}&code_challenge=${CODE_CHALLENGE}&code_challenge_method=S256" \
     | grep -oP 'code=\K[^&\s]+' | tr -d '\r')
 
 TOKEN_RESPONSE=$(curl -s -X POST "$BASE_URL/auth/oauth2/token" \
-    -d "grant_type=authorization_code&code=${AUTH_CODE}&redirect_uri=${REDIRECT_URI}&client_id=public")
+    -d "grant_type=authorization_code&code=${AUTH_CODE}&redirect_uri=${REDIRECT_URI}&client_id=public&code_verifier=${CODE_VERIFIER}")
 ACCESS_TOKEN=$(echo "$TOKEN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 
 if [ -n "$ACCESS_TOKEN" ]; then
@@ -413,8 +416,8 @@ if [ -n "$ACCESS_TOKEN" ]; then
         UNIT_ID=$(echo "$BODY" | grep -o '"unitId":"[^"]*"' | cut -d'"' -f4)
         echo "  Unit created: demo"
     else
-        UNIT_ID=$(curl -s "$BASE_URL/coremgr/api/v1/unit/list?code=demo" \
-            -H "$AUTH_HEADER" | grep -o '"unitId":"[^"]*"' | head -1 | cut -d'"' -f4)
+        UNIT_ID=$(curl -s "$BASE_URL/coremgr/api/v1/unit/list?contains=demo" \
+            -H "$AUTH_HEADER" | grep -o '"unitId":"[^"]*","code":"demo"' | cut -d'"' -f4)
         echo "  Unit exists: demo"
     fi
 

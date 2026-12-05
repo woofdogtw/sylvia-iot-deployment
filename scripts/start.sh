@@ -73,34 +73,49 @@ if ! docker info > /dev/null 2>&1; then
 fi
 echo "Docker is running"
 
+# Exits when a container cannot start, such as when its ports are used by other programs.
+start_failed() {
+    echo "Error: Could not start $1. Are its ports used by other programs?"
+    exit 1
+}
+
+# run_container <name> <docker run arguments>: creates and starts a container, and removes the
+# container if it cannot start.
+run_container() {
+    local name="$1"
+    shift
+    if ! docker run -d --name "$name" "$@" > /dev/null; then
+        docker rm "$name" > /dev/null 2>&1 || true
+        start_failed "$name"
+    fi
+}
+
 # Start MongoDB + Redis (mongodb mode only)
 if [ "$DB_MODE" = "mongodb" ]; then
     echo ""
     echo "Starting MongoDB..."
     if docker ps -a --format '{{.Names}}' | grep -q '^sylvia-mongodb$'; then
         if ! docker ps --format '{{.Names}}' | grep -q '^sylvia-mongodb$'; then
-            docker start sylvia-mongodb > /dev/null
+            docker start sylvia-mongodb > /dev/null || start_failed sylvia-mongodb
         fi
         echo "  MongoDB running"
     else
-        docker run -d \
-            --name sylvia-mongodb \
+        run_container sylvia-mongodb \
             -p 27017:27017 \
-            mongo:$MONGODB_VERSION > /dev/null
+            mongo:$MONGODB_VERSION
         echo "  MongoDB started"
     fi
 
     echo "Starting Redis..."
     if docker ps -a --format '{{.Names}}' | grep -q '^sylvia-redis$'; then
         if ! docker ps --format '{{.Names}}' | grep -q '^sylvia-redis$'; then
-            docker start sylvia-redis > /dev/null
+            docker start sylvia-redis > /dev/null || start_failed sylvia-redis
         fi
         echo "  Redis running"
     else
-        docker run -d \
-            --name sylvia-redis \
+        run_container sylvia-redis \
             -p 6379:6379 \
-            redis:$REDIS_VERSION-alpine > /dev/null
+            redis:$REDIS_VERSION-alpine
         echo "  Redis started"
     fi
 fi
@@ -112,16 +127,15 @@ if docker ps -a --format '{{.Names}}' | grep -q '^sylvia-rabbitmq$'; then
     if docker ps --format '{{.Names}}' | grep -q '^sylvia-rabbitmq$'; then
         echo "  RabbitMQ already running"
     else
-        docker start sylvia-rabbitmq > /dev/null
+        docker start sylvia-rabbitmq > /dev/null || start_failed sylvia-rabbitmq
         echo "  RabbitMQ started"
     fi
 else
-    docker run -d \
-        --name sylvia-rabbitmq \
+    run_container sylvia-rabbitmq \
         -p 5671:5671 \
         -p 5672:5672 \
         -p 15672:15672 \
-        rabbitmq:$RABBITMQ_VERSION-management-alpine > /dev/null
+        rabbitmq:$RABBITMQ_VERSION-management-alpine
     echo "  RabbitMQ started"
 fi
 
@@ -132,13 +146,12 @@ if docker ps --format '{{.Names}}' | grep -q '^sylvia-emqx$'; then
     echo "  EMQX already running"
 else
     docker rm sylvia-emqx > /dev/null 2>&1 || true
-    docker run -d \
-        --name sylvia-emqx \
+    run_container sylvia-emqx \
         -p 1883:1883 \
         -p 8883:8883 \
         -p 18083:18083 \
         -v "$SCRIPT_DIR/emqx.conf":"/opt/emqx/etc/emqx.conf" \
-        emqx/emqx:$EMQX_VERSION > /dev/null
+        emqx/emqx:$EMQX_VERSION
     echo "  EMQX started"
 fi
 
@@ -154,12 +167,12 @@ else
     # Wait for EMQX and create API key
     echo ""
     echo "Waiting for EMQX..."
-    for i in {1..30}; do
+    for i in {1..180}; do
         if curl -sf http://localhost:18083/api/v5/status > /dev/null 2>&1; then
             echo "  EMQX ready"
             break
         fi
-        if [ $i -eq 30 ]; then
+        if [ $i -eq 180 ]; then
             echo "Error: EMQX did not become ready in time"
             echo "  Check logs: docker logs sylvia-emqx"
             exit 1
@@ -270,17 +283,27 @@ else
     fi
 fi
 
-# Stop existing main process if running
+# Stop existing main processes if running. Both main binaries use port 1080.
+for name in sylvia-iot-core sylvia-router; do
+    MAIN_PID_FILE="$SCRIPT_DIR/${name}.pid"
+    if [ -f "$MAIN_PID_FILE" ] && kill -0 "$(cat "$MAIN_PID_FILE")" 2>/dev/null; then
+        echo ""
+        echo "Stopping existing $name (PID: $(cat "$MAIN_PID_FILE"))..."
+        kill "$(cat "$MAIN_PID_FILE")" 2>/dev/null || true
+        for i in {1..10}; do
+            kill -0 "$(cat "$MAIN_PID_FILE")" 2>/dev/null || break
+            sleep 1
+        done
+    fi
+done
 PID_FILE="$SCRIPT_DIR/${BINARY_NAME}.pid"
-if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-    echo ""
-    echo "Stopping existing $BINARY_NAME (PID: $(cat "$PID_FILE"))..."
-    kill "$(cat "$PID_FILE")" 2>/dev/null || true
-    sleep 1
-fi
 
 # Start main binary
 echo ""
+if curl -s http://localhost:1080/version > /dev/null 2>&1; then
+    echo "Error: Port 1080 is used by another program."
+    exit 1
+fi
 echo "Starting $BINARY_NAME..."
 cd "$SCRIPT_DIR"
 nohup ./"$BINARY_NAME" -f "$RUNTIME_CONFIG" > "${BINARY_NAME}.log" 2>&1 &
@@ -291,6 +314,11 @@ echo "  PID: $(cat "$PID_FILE")  Log: ${BINARY_NAME}.log"
 echo ""
 echo "Waiting for $BINARY_NAME API..."
 for i in {1..30}; do
+    if ! kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+        echo "Error: $BINARY_NAME exited"
+        echo "  Check: $SCRIPT_DIR/${BINARY_NAME}.log"
+        exit 1
+    fi
     if curl -s http://localhost:1080/version > /dev/null 2>&1; then
         echo "  API ready"
         break
@@ -310,7 +338,10 @@ echo ""
 echo "Initializing platform data..."
 
 REDIRECT_URI="http%3A%2F%2Flocalhost%3A1080%2Fauth%2Foauth2%2Fredirect"
-LOGIN_STATE="response_type%3Dcode%26client_id%3Dpublic%26redirect_uri%3D${REDIRECT_URI}"
+# PKCE (S256) with base64url values without padding
+CODE_VERIFIER=$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\n')
+CODE_CHALLENGE=$(printf '%s' "$CODE_VERIFIER" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=\n')
+LOGIN_STATE="response_type%3Dcode%26client_id%3Dpublic%26redirect_uri%3D${REDIRECT_URI}%26code_challenge%3D${CODE_CHALLENGE}%26code_challenge_method%3DS256"
 
 # Step 1: Login to get session_id
 SESSION_ID=$(curl -s -D - -o /dev/null -X POST "$BASE_URL/auth/oauth2/login" \
@@ -319,12 +350,12 @@ SESSION_ID=$(curl -s -D - -o /dev/null -X POST "$BASE_URL/auth/oauth2/login" \
 
 # Step 2: Authorize to get code
 AUTH_CODE=$(curl -s -D - -o /dev/null -X POST "$BASE_URL/auth/oauth2/authorize" \
-    -d "allow=yes&session_id=${SESSION_ID}&client_id=public&response_type=code&redirect_uri=${REDIRECT_URI}" \
+    -d "allow=yes&session_id=${SESSION_ID}&client_id=public&response_type=code&redirect_uri=${REDIRECT_URI}&code_challenge=${CODE_CHALLENGE}&code_challenge_method=S256" \
     | grep -oP 'code=\K[^&\s]+' | tr -d '\r')
 
 # Step 3: Exchange code for token
 TOKEN_RESPONSE=$(curl -s -X POST "$BASE_URL/auth/oauth2/token" \
-    -d "grant_type=authorization_code&code=${AUTH_CODE}&redirect_uri=${REDIRECT_URI}&client_id=public")
+    -d "grant_type=authorization_code&code=${AUTH_CODE}&redirect_uri=${REDIRECT_URI}&client_id=public&code_verifier=${CODE_VERIFIER}")
 ACCESS_TOKEN=$(echo "$TOKEN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 
 if [ -n "$ACCESS_TOKEN" ]; then
@@ -342,8 +373,8 @@ if [ -n "$ACCESS_TOKEN" ]; then
         UNIT_ID=$(echo "$BODY" | grep -o '"unitId":"[^"]*"' | cut -d'"' -f4)
         echo "  Unit created: demo"
     else
-        UNIT_ID=$(curl -s "$BASE_URL/coremgr/api/v1/unit/list?code=demo" \
-            -H "$AUTH_HEADER" | grep -o '"unitId":"[^"]*"' | head -1 | cut -d'"' -f4)
+        UNIT_ID=$(curl -s "$BASE_URL/coremgr/api/v1/unit/list?contains=demo" \
+            -H "$AUTH_HEADER" | grep -o '"unitId":"[^"]*","code":"demo"' | cut -d'"' -f4)
         echo "  Unit exists: demo"
     fi
 

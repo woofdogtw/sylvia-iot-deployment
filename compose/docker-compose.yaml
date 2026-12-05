@@ -74,6 +74,7 @@ configs:
           sendfile            on;
           server {
               listen  80;
+              proxy_set_header    X-Forwarded-For $$proxy_add_x_forwarded_for;
               location /auth {
                   proxy_pass  http://sylvia-iot-core:1080;
               }
@@ -310,6 +311,7 @@ services:
       - AUTH_DB_ENGINE=mongodb
       - AUTH_DB_MONGODB_URL=mongodb://mongodb:27017
       - AUTH_DB_MONGODB_DATABASE=sylvia-iot-auth
+      - AUTH_LOGIN_TRUSTED_PROXIES=["172.16.0.0/12"]
       - BROKER_AUTH=http://localhost:1080/auth
       - BROKER_DB_ENGINE=mongodb
       - BROKER_DB_MONGODB_URL=mongodb://mongodb:27017
@@ -456,26 +458,29 @@ services:
     command:
       - -c
       - |
-        apk add --no-cache -q curl
+        apk add --no-cache -q curl openssl
         BASE=http://sylvia-iot-core:1080
         echo "Waiting for API..."
         for i in $$(seq 1 90); do
           STATUS=$$(curl -s -o /dev/null -w "%{http_code}" \
-            -X POST "$$BASE/auth/oauth2/login" \
-            -d "state=test&account=admin&password=admin" 2>/dev/null)
+            "$$BASE/auth/oauth2/auth?response_type=code&client_id=public&redirect_uri=http%3A%2F%2Flocalhost%3A1080%2Fauth%2Foauth2%2Fredirect&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256" 2>/dev/null)
           [ "$$STATUS" = "302" ] && break
           sleep 2
         done
         REDIR="http%3A%2F%2Flocalhost%3A1080%2Fauth%2Foauth2%2Fredirect"
-        STATE="response_type%3Dcode%26client_id%3Dpublic%26redirect_uri%3D$${REDIR}"
+        # PKCE (S256) with base64url values without padding
+        VERIFIER=$$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\n')
+        CHALLENGE=$$(printf '%s' "$$VERIFIER" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=\n')
+        PKCE="code_challenge=$${CHALLENGE}&code_challenge_method=S256"
+        STATE="response_type%3Dcode%26client_id%3Dpublic%26redirect_uri%3D$${REDIR}%26code_challenge%3D$${CHALLENGE}%26code_challenge_method%3DS256"
         SID=$$(curl -s -D - -o /dev/null -X POST "$$BASE/auth/oauth2/login" \
           -d "state=$${STATE}&account=admin&password=admin" \
           | grep -i 'session_id=' | sed 's/.*session_id=//;s/[&;].*//' | tr -d '\r')
         CODE=$$(curl -s -D - -o /dev/null -X POST "$$BASE/auth/oauth2/authorize" \
-          -d "allow=yes&session_id=$${SID}&client_id=public&response_type=code&redirect_uri=$${REDIR}" \
+          -d "allow=yes&session_id=$${SID}&client_id=public&response_type=code&redirect_uri=$${REDIR}&$${PKCE}" \
           | grep -i 'code=' | sed 's/.*code=//;s/[&[:space:]].*//' | tr -d '\r')
         TOKEN=$$(curl -s -X POST "$$BASE/auth/oauth2/token" \
-          -d "grant_type=authorization_code&code=$${CODE}&redirect_uri=$${REDIR}&client_id=public")
+          -d "grant_type=authorization_code&code=$${CODE}&redirect_uri=$${REDIR}&client_id=public&code_verifier=$${VERIFIER}")
         AT=$$(echo "$$TOKEN" | sed 's/.*"access_token":"//;s/".*//')
         if [ -z "$$AT" ] || [ "$$AT" = "$$TOKEN" ]; then
           echo "Warning: auth failed"; exit 0
@@ -491,8 +496,8 @@ services:
           UID=$$(echo "$$BODY" | sed 's/.*"unitId":"//;s/".*//')
           echo "Unit created: demo"
         else
-          UID=$$(curl -s "$$BASE/coremgr/api/v1/unit/list?code=demo" -H "$$AH" \
-            | sed 's/.*"unitId":"//;s/".*//')
+          UID=$$(curl -s "$$BASE/coremgr/api/v1/unit/list?contains=demo" -H "$$AH" \
+            | grep -o '"unitId":"[^"]*","code":"demo"' | cut -d'"' -f4)
           echo "Unit exists: demo"
         fi
         [ -z "$$UID" ] && { echo "No unit ID"; exit 0; }

@@ -48,12 +48,12 @@ Edit `.env` to configure:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `MONGODB_VERSION` | `8.2.6` | MongoDB image tag |
-| `REDIS_VERSION` | `8.6.1` | Redis image tag |
-| `RABBITMQ_VERSION` | `4.2.5` | RabbitMQ image tag |
-| `EMQX_VERSION` | `6.2.0` | EMQX image tag |
-| `SYLVIA_IOT_CORE_VERSION` | `0.4.5` | sylvia-iot-core image tag |
-| `SYLVIA_IOT_GUI_VERSION` | `0.1.2` | sylvia-iot-gui image tag |
+| `MONGODB_VERSION` | `9.0.8` | MongoDB image tag |
+| `REDIS_VERSION` | `8.12.1` | Redis image tag |
+| `RABBITMQ_VERSION` | `4.4.1` | RabbitMQ image tag |
+| `EMQX_VERSION` | `6.3.3` | EMQX image tag |
+| `SYLVIA_IOT_CORE_VERSION` | `0.5.2` | sylvia-iot-core image tag |
+| `SYLVIA_IOT_GUI_VERSION` | `0.1.3` | sylvia-iot-gui image tag |
 | `GUI_HOST` | `localhost` | Hostname for GUI redirect URIs |
 | `GUI_PORT` | `80` | GUI listen port |
 | `INSTALL_PLUGINS` | (empty) | Plugins: `lora-ifroglab`, `app-demo` (comma-separated) |

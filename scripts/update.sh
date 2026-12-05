@@ -149,6 +149,8 @@ install_component() {
     local repo="${COMPONENT_REPO[$component]}"
     local asset="${COMPONENT_ASSET[$component]}"
     local type="${COMPONENT_TYPE[$component]}"
+    # Binary file name in the archive, such as sylvia-iot-core for core
+    local bin_name="${asset%-${ARCH}.tar.xz}"
 
     if [ -z "$repo" ]; then
         echo "Unknown component: $component"
@@ -164,7 +166,7 @@ install_component() {
 
     # Fetch latest version
     local latest_version
-    latest_version=$(curl -sf "$version_url") || {
+    latest_version=$(curl -sfL "$version_url") || {
         echo "  Failed to fetch VERSION from $version_url"
         return 1
     }
@@ -180,7 +182,7 @@ install_component() {
         local skip=false
         case "$type" in
             gui)    [ -d "$SCRIPT_DIR/static" ] && skip=true ;;
-            binary) [ -f "$SCRIPT_DIR/${component}" ] && skip=true ;;
+            binary) [ -f "$SCRIPT_DIR/${bin_name}" ] && skip=true ;;
             plugin) [ -f "$local_version_file" ] && skip=true ;;
         esac
         if $skip; then
@@ -203,7 +205,7 @@ install_component() {
     case "$type" in
         binary)
             tar xf "$tmp_file" -C "$SCRIPT_DIR"
-            chmod +x "$SCRIPT_DIR/${component}"
+            chmod +x "$SCRIPT_DIR/${bin_name}"
             ;;
         gui)
             rm -rf "$SCRIPT_DIR/static"

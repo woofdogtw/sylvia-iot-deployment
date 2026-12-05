@@ -35,18 +35,21 @@ echo "API is ready"
 echo ""
 echo "Authenticating as admin..."
 REDIRECT_URI="http%3A%2F%2Flocalhost%3A1080%2Fauth%2Foauth2%2Fredirect"
-LOGIN_STATE="response_type%3Dcode%26client_id%3Dpublic%26redirect_uri%3D${REDIRECT_URI}"
+# PKCE (S256) with base64url values without padding
+CODE_VERIFIER=$(openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\n')
+CODE_CHALLENGE=$(printf '%s' "$CODE_VERIFIER" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=\n')
+LOGIN_STATE="response_type%3Dcode%26client_id%3Dpublic%26redirect_uri%3D${REDIRECT_URI}%26code_challenge%3D${CODE_CHALLENGE}%26code_challenge_method%3DS256"
 
 SESSION_ID=$(curl -s -D - -o /dev/null -X POST "$BASE_URL/auth/oauth2/login" \
     -d "state=${LOGIN_STATE}&account=admin&password=admin" \
     | grep -oP 'session_id=\K[^&;]+' | tr -d '\r')
 
 AUTH_CODE=$(curl -s -D - -o /dev/null -X POST "$BASE_URL/auth/oauth2/authorize" \
-    -d "allow=yes&session_id=${SESSION_ID}&client_id=public&response_type=code&redirect_uri=${REDIRECT_URI}" \
+    -d "allow=yes&session_id=${SESSION_ID}&client_id=public&response_type=code&redirect_uri=${REDIRECT_URI}&code_challenge=${CODE_CHALLENGE}&code_challenge_method=S256" \
     | grep -oP 'code=\K[^&\s]+' | tr -d '\r')
 
 TOKEN_RESPONSE=$(curl -s -X POST "$BASE_URL/auth/oauth2/token" \
-    -d "grant_type=authorization_code&code=${AUTH_CODE}&redirect_uri=${REDIRECT_URI}&client_id=public")
+    -d "grant_type=authorization_code&code=${AUTH_CODE}&redirect_uri=${REDIRECT_URI}&client_id=public&code_verifier=${CODE_VERIFIER}")
 ACCESS_TOKEN=$(echo "$TOKEN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
 
 if [ -z "$ACCESS_TOKEN" ]; then
@@ -71,10 +74,10 @@ BODY=$(echo "$UNIT_RESPONSE" | head -1)
 if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
     UNIT_ID=$(echo "$BODY" | grep -o '"unitId":"[^"]*"' | cut -d'"' -f4)
     echo "  Unit created: $UNIT_ID"
-elif [ "$HTTP_CODE" = "400" ] && echo "$BODY" | grep -q "duplicate"; then
+elif [ "$HTTP_CODE" = "400" ] && echo "$BODY" | grep -q "_exist"; then
     echo "  Unit already exists"
-    UNIT_ID=$(curl -s "$BASE_URL/coremgr/api/v1/unit/list?code=demo" \
-        -H "$AUTH_HEADER" | grep -o '"unitId":"[^"]*"' | head -1 | cut -d'"' -f4)
+    UNIT_ID=$(curl -s "$BASE_URL/coremgr/api/v1/unit/list?contains=demo" \
+        -H "$AUTH_HEADER" | grep -o '"unitId":"[^"]*","code":"demo"' | cut -d'"' -f4)
     echo "  Unit ID: $UNIT_ID"
 else
     echo "  Warning: Unexpected response ($HTTP_CODE): $BODY"
@@ -100,7 +103,7 @@ if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
         -H "$AUTH_HEADER" \
         -d "{\"data\":{\"password\":\"$MQ_PASSWORD\"}}" > /dev/null
     echo "  Password set"
-elif [ "$HTTP_CODE" = "400" ] && echo "$BODY" | grep -q "duplicate"; then
+elif [ "$HTTP_CODE" = "400" ] && echo "$BODY" | grep -q "_exist"; then
     echo "  Network already exists"
 else
     echo "  Warning: Unexpected response ($HTTP_CODE): $BODY"
@@ -126,7 +129,7 @@ if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
         -H "$AUTH_HEADER" \
         -d "{\"data\":{\"password\":\"$MQ_PASSWORD\"}}" > /dev/null
     echo "  Password set"
-elif [ "$HTTP_CODE" = "400" ] && echo "$BODY" | grep -q "duplicate"; then
+elif [ "$HTTP_CODE" = "400" ] && echo "$BODY" | grep -q "_exist"; then
     echo "  Application already exists"
 else
     echo "  Warning: Unexpected response ($HTTP_CODE): $BODY"
