@@ -35,7 +35,9 @@ db.client.updateOne(
             clientSecret: null,
             redirectUris: [
                 'http://localhost:1080/auth/oauth2/redirect',
-                'http://localhost:1080/#/auth/callback'
+                'http://localhost:1080/#/auth/callback',
+                'https://localhost:1443/auth/oauth2/redirect',
+                'https://localhost:1443/#/auth/callback'
             ],
             scopes: [],
             userId: 'admin',
@@ -55,7 +57,10 @@ db.client.updateOne(
             createdAt: new Date(0),
             modifiedAt: new Date(0),
             clientSecret: 'secret',
-            redirectUris: ['http://localhost:1080/auth/oauth2/redirect'],
+            redirectUris: [
+                'http://localhost:1080/auth/oauth2/redirect',
+                'https://localhost:1443/auth/oauth2/redirect'
+            ],
             scopes: [],
             userId: 'admin',
             name: 'Private',
@@ -74,7 +79,10 @@ db.client.updateOne(
             createdAt: new Date(0),
             modifiedAt: new Date(0),
             clientSecret: null,
-            redirectUris: ['http://localhost:1080/#/auth/callback'],
+            redirectUris: [
+                'http://localhost:1080/#/auth/callback',
+                'https://localhost:1443/#/auth/callback'
+            ],
             scopes: [],
             userId: 'admin',
             name: 'Sylvia-IoT GUI',

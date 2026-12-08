@@ -8,6 +8,7 @@
 #   --with SERVICE,...    Install GUI plugins: lora-ifroglab, app-demo
 #   --host HOSTNAME       Hostname for GUI URLs (default: localhost)
 #   --port PORT           GUI listen port (default: 80)
+#   --https-port PORT     GUI HTTPS listen port (default: 443)
 #   --down                Stop and remove containers
 #   --down-v              Stop and remove containers and volumes
 
@@ -40,6 +41,13 @@ while [[ $# -gt 0 ]]; do
         --port)
             sed -i "s|^GUI_PORT=.*|GUI_PORT=$2|" "$SCRIPT_DIR/.env"
             shift 2 ;;
+        --https-port)
+            if grep -q '^GUI_HTTPS_PORT=' "$SCRIPT_DIR/.env"; then
+                sed -i "s|^GUI_HTTPS_PORT=.*|GUI_HTTPS_PORT=$2|" "$SCRIPT_DIR/.env"
+            else
+                echo "GUI_HTTPS_PORT=$2" >> "$SCRIPT_DIR/.env"
+            fi
+            shift 2 ;;
         *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
@@ -47,11 +55,17 @@ done
 source "$SCRIPT_DIR/.env"
 GUI_HOST="${GUI_HOST:-localhost}"
 GUI_PORT="${GUI_PORT:-80}"
+GUI_HTTPS_PORT="${GUI_HTTPS_PORT:-443}"
 
 if [ "$GUI_PORT" = "80" ]; then
     GUI_URL="http://$GUI_HOST"
 else
     GUI_URL="http://$GUI_HOST:$GUI_PORT"
+fi
+if [ "$GUI_HTTPS_PORT" = "443" ]; then
+    GUI_URL="$GUI_URL, https://$GUI_HOST"
+else
+    GUI_URL="$GUI_URL, https://$GUI_HOST:$GUI_HTTPS_PORT"
 fi
 
 echo "======================================"

@@ -80,7 +80,7 @@ Version records are stored in `.versions/`. Supports `x86_64` and `arm64`.
 | `--bin` | `core` | Main binary (`sylvia-iot-core` or `sylvia-router`) |
 | `--with` | — | Comma-separated optional services: `lora-ifroglab`, `app-demo` |
 | `--gui` | — | Serve installed GUI via `staticPath` (requires `./update.sh gui`) |
-| `--host` | `localhost` | Hostname for GUI `config.js` URLs (e.g. `router.sylvia-iot`) |
+| `--host` | `localhost` | Hostname for GUI `config.js` URLs and OAuth2 redirect URIs (e.g. `router.sylvia-iot.internal`) |
 
 **SQLite mode** starts: EMQX + RabbitMQ + sylvia-iot-core/router
 
@@ -108,6 +108,8 @@ Version records are stored in `.versions/`. Supports `x86_64` and `arm64`.
 | `config-lora-ifroglab.json5` | LoRa iFrogLab service config |
 | `config-app-demo.json5` | App Demo service config |
 | `emqx.conf` | EMQX broker configuration |
+| `rabbitmq.conf` | RabbitMQ AMQPS configuration |
+| `certificates/` | Demo CA (`sylvia-iot-ca.crt`) and server certificate for HTTPS, AMQPS and MQTTS |
 | `test.db.sql` | SQLite schema + seed data |
 | `init-mongodb.js` | MongoDB seed data (idempotent mongosh script) |
 
@@ -119,7 +121,7 @@ Version records are stored in `.versions/`. Supports `x86_64` and `arm64`.
 
 | Service | URL | Credentials |
 |---------|-----|-------------|
-| Sylvia-IoT + GUI | http://localhost:1080 | admin / admin |
+| Sylvia-IoT + GUI | http://localhost:1080, https://localhost:1443 | admin / admin |
 | RabbitMQ | http://localhost:15672 | guest / guest |
 | EMQX Dashboard | http://localhost:18083 | admin / public |
 
@@ -127,9 +129,11 @@ Version records are stored in `.versions/`. Supports `x86_64` and `arm64`.
 
 | Client ID | Secret | Redirect URI |
 |-----------|--------|--------------|
-| `public` | — | `http://localhost:1080/auth/oauth2/redirect`, `http://localhost:1080/#/auth/callback` |
-| `private` | `secret` | `http://localhost:1080/auth/oauth2/redirect` |
-| `sylvia-iot-gui` | — | `http://localhost:1080/#/auth/callback` |
+| `public` | — | `/auth/oauth2/redirect`, `/#/auth/callback` |
+| `private` | `secret` | `/auth/oauth2/redirect` |
+| `sylvia-iot-gui` | — | `/#/auth/callback` |
+
+Each path is registered with `http://localhost:1080` and `https://localhost:1443`. With `--host`, `start.sh` also registers `http://HOSTNAME:1080` and `https://HOSTNAME:1443`.
 
 ---
 
@@ -144,4 +148,4 @@ Version records are stored in `.versions/`. Supports `x86_64` and `arm64`.
 
 Image versions are defined in [`versions.env`](versions.env).
 
-RabbitMQ, MongoDB, and Redis containers are stopped but not removed.
+RabbitMQ, MongoDB, and Redis containers are stopped but not removed. A RabbitMQ container created by earlier scripts has no AMQPS; remove it with `docker rm -f sylvia-rabbitmq` to enable AMQPS.

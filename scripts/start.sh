@@ -130,11 +130,16 @@ if docker ps -a --format '{{.Names}}' | grep -q '^sylvia-rabbitmq$'; then
         docker start sylvia-rabbitmq > /dev/null || start_failed sylvia-rabbitmq
         echo "  RabbitMQ started"
     fi
+    if ! docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' sylvia-rabbitmq | grep -q '/conf/certs'; then
+        echo "  Warning: AMQPS is disabled in this container. Remove it with 'docker rm -f sylvia-rabbitmq' to enable AMQPS"
+    fi
 else
     run_container sylvia-rabbitmq \
         -p 5671:5671 \
         -p 5672:5672 \
         -p 15672:15672 \
+        -v "$SCRIPT_DIR/rabbitmq.conf":"/etc/rabbitmq/rabbitmq.conf":ro \
+        -v "$SCRIPT_DIR/certificates":"/conf/certs":ro \
         rabbitmq:$RABBITMQ_VERSION-management-alpine
     echo "  RabbitMQ started"
 fi
@@ -151,6 +156,7 @@ else
         -p 8883:8883 \
         -p 18083:18083 \
         -v "$SCRIPT_DIR/emqx.conf":"/opt/emqx/etc/emqx.conf" \
+        -v "$SCRIPT_DIR/certificates":"/conf/certs":ro \
         emqx/emqx:$EMQX_VERSION
     echo "  EMQX started"
 fi
@@ -229,7 +235,7 @@ if $START_GUI; then
         sed -i "s|://localhost|://$GUI_HOST|g" "$GUI_CONFIG"
         echo "  GUI host: $GUI_HOST"
     fi
-    sed -i 's/"server": {}/"server": { "staticPath": "static" }/' "$RUNTIME_CONFIG"
+    sed -i 's|"server": {|"server": {\n        "staticPath": "static",|' "$RUNTIME_CONFIG"
     echo "  Runtime config generated (engine: $DB_MODE, staticPath)"
 else
     echo "  Runtime config generated (engine: $DB_MODE)"
@@ -361,6 +367,30 @@ ACCESS_TOKEN=$(echo "$TOKEN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -
 if [ -n "$ACCESS_TOKEN" ]; then
     AUTH_HEADER="Authorization: Bearer $ACCESS_TOKEN"
 
+    # Register redirect URIs of the GUI host
+    if [ "$GUI_HOST" != "localhost" ]; then
+        REDIRECTS=""
+        CALLBACKS=""
+        for origin in http://localhost:1080 https://localhost:1443 "http://$GUI_HOST:1080" "https://$GUI_HOST:1443"; do
+            REDIRECTS="$REDIRECTS,\"$origin/auth/oauth2/redirect\""
+            CALLBACKS="$CALLBACKS,\"$origin/#/auth/callback\""
+        done
+        REDIRECTS="${REDIRECTS#,}"
+        CALLBACKS="${CALLBACKS#,}"
+        for item in "public|$REDIRECTS,$CALLBACKS" "private|$REDIRECTS" "sylvia-iot-gui|$CALLBACKS"; do
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PATCH \
+                "$BASE_URL/auth/api/v1/client/${item%%|*}" \
+                -H "Content-Type: application/json" \
+                -H "$AUTH_HEADER" \
+                -d "{\"data\":{\"redirectUris\":[${item#*|}]}}")
+            if [ "$HTTP_CODE" = "204" ]; then
+                echo "  Redirect URIs registered: ${item%%|*} ($GUI_HOST)"
+            else
+                echo "  Warning: Could not register redirect URIs of ${item%%|*} ($HTTP_CODE)"
+            fi
+        done
+    fi
+
     # Create unit: demo
     UNIT_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/coremgr/api/v1/unit" \
         -H "Content-Type: application/json" \
@@ -452,6 +482,6 @@ echo "All Services Started"
 echo "======================================"
 echo ""
 echo "Credentials:  admin / admin"
-$START_GUI && echo "GUI:  http://localhost:1080"
+$START_GUI && echo "GUI:  http://$GUI_HOST:1080, https://$GUI_HOST:1443"
 echo ""
 echo "To stop: ./stop.sh"

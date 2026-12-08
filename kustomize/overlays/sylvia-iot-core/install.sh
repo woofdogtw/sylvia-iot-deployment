@@ -9,6 +9,7 @@
 #   --with SERVICE,...    Install GUI plugins: lora-ifroglab, app-demo
 #   --host HOSTNAME       Hostname for GUI URLs (default: localhost)
 #   --port PORT           Port for GUI URLs (default: 80)
+#   --https-port PORT     HTTPS port for GUI URLs (default: 443)
 #   --uninstall           Remove all resources
 
 if [[ "$1" = "--help" || "$1" = "-h" ]]; then
@@ -40,6 +41,13 @@ while [[ $# -gt 0 ]]; do
         --port)
             sed -i "s|^GUI_PORT=.*|GUI_PORT=$2|" "$SETTINGS"
             shift 2 ;;
+        --https-port)
+            if grep -q '^GUI_HTTPS_PORT=' "$SETTINGS"; then
+                sed -i "s|^GUI_HTTPS_PORT=.*|GUI_HTTPS_PORT=$2|" "$SETTINGS"
+            else
+                echo "GUI_HTTPS_PORT=$2" >> "$SETTINGS"
+            fi
+            shift 2 ;;
         *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
@@ -47,6 +55,8 @@ done
 # Read back for display
 GUI_HOST=$(grep '^GUI_HOST=' "$SETTINGS" | cut -d= -f2)
 GUI_PORT=$(grep '^GUI_PORT=' "$SETTINGS" | cut -d= -f2)
+GUI_HTTPS_PORT=$(grep '^GUI_HTTPS_PORT=' "$SETTINGS" | cut -d= -f2)
+GUI_HTTPS_PORT="${GUI_HTTPS_PORT:-443}"
 INSTALL_PLUGINS=$(grep '^INSTALL_PLUGINS=' "$SETTINGS" | cut -d= -f2)
 
 if [ "$GUI_PORT" = "80" ]; then
@@ -71,6 +81,7 @@ echo "Sylvia-IoT Kubernetes Installer"
 [ -n "$INSTALL_PLUGINS" ] && echo "  Plugins: $INSTALL_PLUGINS"
 [ "$GUI_HOST" != "localhost" ] && echo "  Host:    $GUI_HOST"
 [ "$GUI_PORT" != "80" ] && echo "  Port:    $GUI_PORT"
+[ "$GUI_HTTPS_PORT" != "443" ] && echo "  HTTPS:   $GUI_HTTPS_PORT"
 echo "======================================"
 
 # Delete old jobs (jobs are immutable)
@@ -107,4 +118,4 @@ echo ""
 echo "Credentials:  admin / admin"
 echo ""
 echo "Access via Ingress or port-forward:"
-echo "  kubectl port-forward deploy/sylvia-iot-gui --address=0.0.0.0 ${GUI_PORT}:80"
+echo "  kubectl port-forward deploy/sylvia-iot-gui --address=0.0.0.0 ${GUI_PORT}:80 ${GUI_HTTPS_PORT}:443"

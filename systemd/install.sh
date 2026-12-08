@@ -404,6 +404,30 @@ ACCESS_TOKEN=$(echo "$TOKEN_RESPONSE" | grep -o '"access_token":"[^"]*"' | cut -
 if [ -n "$ACCESS_TOKEN" ]; then
     AUTH_HEADER="Authorization: Bearer $ACCESS_TOKEN"
 
+    # Register redirect URIs of the GUI host
+    if [ "$GUI_HOST" != "localhost" ]; then
+        REDIRECTS=""
+        CALLBACKS=""
+        for origin in http://localhost:1080 https://localhost:1443 "http://$GUI_HOST:1080" "https://$GUI_HOST:1443"; do
+            REDIRECTS="$REDIRECTS,\"$origin/auth/oauth2/redirect\""
+            CALLBACKS="$CALLBACKS,\"$origin/#/auth/callback\""
+        done
+        REDIRECTS="${REDIRECTS#,}"
+        CALLBACKS="${CALLBACKS#,}"
+        for item in "public|$REDIRECTS,$CALLBACKS" "private|$REDIRECTS" "sylvia-iot-gui|$CALLBACKS"; do
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PATCH \
+                "$BASE_URL/auth/api/v1/client/${item%%|*}" \
+                -H "Content-Type: application/json" \
+                -H "$AUTH_HEADER" \
+                -d "{\"data\":{\"redirectUris\":[${item#*|}]}}")
+            if [ "$HTTP_CODE" = "204" ]; then
+                echo "  Redirect URIs registered: ${item%%|*} ($GUI_HOST)"
+            else
+                echo "  Warning: Could not register redirect URIs of ${item%%|*} ($HTTP_CODE)"
+            fi
+        done
+    fi
+
     # Create unit: demo
     UNIT_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/coremgr/api/v1/unit" \
         -H "Content-Type: application/json" \
@@ -470,8 +494,8 @@ echo "Sylvia-IoT Installed"
 echo "======================================"
 echo ""
 echo "Endpoints:"
-echo "  Core API:  http://$GUI_HOST:1080"
-$INSTALL_GUI && echo "  GUI:       http://$GUI_HOST:1080"
+echo "  Core API:  http://$GUI_HOST:1080, https://$GUI_HOST:1443"
+$INSTALL_GUI && echo "  GUI:       http://$GUI_HOST:1080, https://$GUI_HOST:1443"
 echo ""
 echo "Credentials:  admin / admin"
 echo ""

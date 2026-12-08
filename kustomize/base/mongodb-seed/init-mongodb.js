@@ -3,7 +3,9 @@
 
 const guiHost = process.env.GUI_HOST || 'localhost';
 const guiPort = process.env.GUI_PORT || '80';
+const guiHttpsPort = process.env.GUI_HTTPS_PORT || '443';
 const baseUrl = guiPort === '80' ? `http://${guiHost}` : `http://${guiHost}:${guiPort}`;
+const httpsBaseUrl = guiHttpsPort === '443' ? `https://${guiHost}` : `https://${guiHost}:${guiHttpsPort}`;
 
 use('sylvia-iot-auth');
 
@@ -46,6 +48,8 @@ db.client.updateOne(
             redirectUris: [
                 `${baseUrl}/auth/oauth2/redirect`,
                 `${baseUrl}/#/auth/callback`,
+                `${httpsBaseUrl}/auth/oauth2/redirect`,
+                `${httpsBaseUrl}/#/auth/callback`,
                 'http://localhost:1080/auth/oauth2/redirect'
             ]
         }
@@ -68,7 +72,7 @@ db.client.updateOne(
             imageUrl: null
         },
         $set: {
-            redirectUris: [`${baseUrl}/auth/oauth2/redirect`]
+            redirectUris: [`${baseUrl}/auth/oauth2/redirect`, `${httpsBaseUrl}/auth/oauth2/redirect`]
         }
     },
     { upsert: true }
@@ -89,7 +93,7 @@ db.client.updateOne(
             imageUrl: null
         },
         $set: {
-            redirectUris: [`${baseUrl}/#/auth/callback`]
+            redirectUris: [`${baseUrl}/#/auth/callback`, `${httpsBaseUrl}/#/auth/callback`]
         }
     },
     { upsert: true }

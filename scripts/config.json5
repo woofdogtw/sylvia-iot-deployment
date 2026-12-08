@@ -1,6 +1,10 @@
 {
     "log": {},
-    "server": {},
+    "server": {
+        "httpsPort": 1443,
+        "certFile": "certificates/sylvia-iot.crt",
+        "keyFile": "certificates/sylvia-iot.key"
+    },
     "auth": {
         "db": {
             "engine": "sqlite",

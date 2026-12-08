@@ -38,6 +38,7 @@ Edit `settings.env` to configure the deployment:
 |-----|---------|-------------|
 | `GUI_HOST` | `localhost` | Hostname for GUI redirect URIs |
 | `GUI_PORT` | `80` | Port for GUI redirect URIs |
+| `GUI_HTTPS_PORT` | `443` | HTTPS port for GUI redirect URIs |
 | `INSTALL_PLUGINS` | (empty) | Plugins to install: `lora-ifroglab`, `app-demo` (comma-separated) |
 
 ### install.sh Options
@@ -47,6 +48,7 @@ Edit `settings.env` to configure the deployment:
 | `--with` | -- | Install GUI plugins (writes to `settings.env`) |
 | `--host` | `localhost` | Hostname for GUI URLs (writes to `settings.env`) |
 | `--port` | `80` | Port for GUI URLs (writes to `settings.env`) |
+| `--https-port` | `443` | HTTPS port for GUI URLs (writes to `settings.env`) |
 | `--uninstall` | -- | Remove all resources |
 
 All options write to `settings.env` -- running `install.sh` without options uses the current values.
@@ -64,10 +66,10 @@ kubectl apply -k .
 **Without Ingress** (port-forward):
 
 ```shell
-kubectl port-forward deploy/sylvia-iot-gui --address=0.0.0.0 8080:80
+kubectl port-forward deploy/sylvia-iot-gui --address=0.0.0.0 8080:80 8443:443
 ```
 
-Then open `http://localhost:8080/`. Match the port to `GUI_PORT` in `settings.env` for OAuth2 redirect to work.
+Then open `http://localhost:8080/` or `https://localhost:8443/`. Match the ports to `GUI_PORT` and `GUI_HTTPS_PORT` in `settings.env` for OAuth2 redirect to work.
 
 ### Use all-in-one core Pods
 
