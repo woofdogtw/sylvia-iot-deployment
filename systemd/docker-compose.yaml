@@ -1,7 +1,7 @@
 services:
   mongodb:
     container_name: sylvia-mongodb
-    image: mongo:9.0.8
+    image: mongo:9.0.9
     restart: unless-stopped
     ports:
       - "27017:27017"
@@ -10,7 +10,7 @@ services:
 
   redis:
     container_name: sylvia-redis
-    image: redis:8.12.1-alpine
+    image: redis:8.12.2-alpine
     restart: unless-stopped
     ports:
       - "6379:6379"

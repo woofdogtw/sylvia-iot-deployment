@@ -49,11 +49,11 @@ Edit `.env` to configure:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `MONGODB_VERSION` | `9.0.8` | MongoDB image tag |
-| `REDIS_VERSION` | `8.12.1` | Redis image tag |
+| `MONGODB_VERSION` | `9.0.9` | MongoDB image tag |
+| `REDIS_VERSION` | `8.12.2` | Redis image tag |
 | `RABBITMQ_VERSION` | `4.4.1` | RabbitMQ image tag |
 | `EMQX_VERSION` | `6.3.3` | EMQX image tag |
-| `SYLVIA_IOT_CORE_VERSION` | `0.5.3` | sylvia-iot-core image tag |
+| `SYLVIA_IOT_CORE_VERSION` | `0.5.4` | sylvia-iot-core image tag |
 | `SYLVIA_IOT_GUI_VERSION` | `0.1.3` | sylvia-iot-gui image tag |
 | `GUI_HOST` | `localhost` | Hostname for GUI redirect URIs |
 | `GUI_PORT` | `80` | GUI listen port |
