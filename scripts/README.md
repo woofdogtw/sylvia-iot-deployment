@@ -130,7 +130,6 @@ Version records are stored in `.versions/`. Supports `x86_64` and `arm64`.
 | Client ID | Secret | Redirect URI |
 |-----------|--------|--------------|
 | `public` | — | `/auth/oauth2/redirect`, `/#/auth/callback` |
-| `private` | `secret` | `/auth/oauth2/redirect` |
 | `sylvia-iot-gui` | — | `/#/auth/callback` |
 
 Each path is registered with `http://localhost:1080` and `https://localhost:1443`. With `--host`, `start.sh` also registers `http://HOSTNAME:1080` and `https://HOSTNAME:1443`.

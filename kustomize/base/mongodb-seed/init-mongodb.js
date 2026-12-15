@@ -59,27 +59,6 @@ db.client.updateOne(
 print('client: public');
 
 db.client.updateOne(
-    { clientId: 'private' },
-    {
-        $setOnInsert: {
-            clientId: 'private',
-            createdAt: new Date(0),
-            modifiedAt: new Date(0),
-            clientSecret: 'secret',
-            scopes: [],
-            userId: 'admin',
-            name: 'Private',
-            imageUrl: null
-        },
-        $set: {
-            redirectUris: [`${baseUrl}/auth/oauth2/redirect`, `${httpsBaseUrl}/auth/oauth2/redirect`]
-        }
-    },
-    { upsert: true }
-);
-print('client: private');
-
-db.client.updateOne(
     { clientId: 'sylvia-iot-gui' },
     {
         $setOnInsert: {

@@ -377,7 +377,7 @@ if [ -n "$ACCESS_TOKEN" ]; then
         done
         REDIRECTS="${REDIRECTS#,}"
         CALLBACKS="${CALLBACKS#,}"
-        for item in "public|$REDIRECTS,$CALLBACKS" "private|$REDIRECTS" "sylvia-iot-gui|$CALLBACKS"; do
+        for item in "public|$REDIRECTS,$CALLBACKS" "sylvia-iot-gui|$CALLBACKS"; do
             HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PATCH \
                 "$BASE_URL/auth/api/v1/client/${item%%|*}" \
                 -H "Content-Type: application/json" \
