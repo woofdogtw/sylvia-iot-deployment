@@ -7,6 +7,11 @@
 # Options:
 #   --db sqlite|mongodb   Database backend (default: sqlite)
 #   --bin core|router     Main binary to run (default: core)
+#   --mq amqp|mqtt|rumqttd
+#                         Message queues (default: amqp)
+#                           amqp:    RabbitMQ + EMQX; internal channels and demo services use AMQP
+#                           mqtt:    EMQX only; internal channels and demo services use MQTT
+#                           rumqttd: built-in rumqttd only (no Docker with sqlite); no MQ accounts
 #   --with SERVICE,...    Optional services: lora-ifroglab, app-demo (comma-separated)
 #   --gui                 Serve installed GUI via staticPath (requires: ./update.sh gui)
 #   --host HOSTNAME       Hostname for GUI config.js URLs (default: localhost)
@@ -23,6 +28,7 @@ source "$SCRIPT_DIR/versions.env"
 
 DB_MODE="sqlite"
 BIN_MODE="core"
+MQ_MODE="amqp"
 WITH_SERVICES=""
 START_GUI=false
 GUI_HOST="localhost"
@@ -31,6 +37,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --db) DB_MODE="$2"; shift 2 ;;
         --bin) BIN_MODE="$2"; shift 2 ;;
+        --mq) MQ_MODE="$2"; shift 2 ;;
         --with) WITH_SERVICES="$2"; shift 2 ;;
         --gui) START_GUI=true; shift ;;
         --host) GUI_HOST="$2"; shift 2 ;;
@@ -46,6 +53,10 @@ if [[ "$BIN_MODE" != "core" && "$BIN_MODE" != "router" ]]; then
     echo "Invalid --bin value: $BIN_MODE (use core or router)"
     exit 1
 fi
+if [[ "$MQ_MODE" != "amqp" && "$MQ_MODE" != "mqtt" && "$MQ_MODE" != "rumqttd" ]]; then
+    echo "Invalid --mq value: $MQ_MODE (use amqp, mqtt or rumqttd)"
+    exit 1
+fi
 
 BINARY_NAME="sylvia-iot-core"
 if [ "$BIN_MODE" = "router" ]; then
@@ -59,6 +70,7 @@ echo "======================================"
 echo "Starting Sylvia-IoT Services"
 echo "  DB:     $DB_MODE"
 echo "  Binary: $BINARY_NAME"
+echo "  MQ:     $MQ_MODE"
 [ -n "$WITH_SERVICES" ] && echo "  With:   $WITH_SERVICES"
 if $START_GUI; then
     echo "  GUI:    enabled (staticPath)"
@@ -67,11 +79,14 @@ fi
 echo "======================================"
 
 # Check Docker
-if ! docker info > /dev/null 2>&1; then
+if [[ "$MQ_MODE" = "rumqttd" && "$DB_MODE" = "sqlite" ]]; then
+    echo "Docker is not required"
+elif ! docker info > /dev/null 2>&1; then
     echo "Error: Docker is not running. Please start Docker first."
     exit 1
+else
+    echo "Docker is running"
 fi
-echo "Docker is running"
 
 # Exits when a container cannot start, such as when its ports are used by other programs.
 start_failed() {
@@ -120,63 +135,67 @@ if [ "$DB_MODE" = "mongodb" ]; then
     fi
 fi
 
-# Start RabbitMQ
-echo ""
-echo "Starting RabbitMQ..."
-if docker ps -a --format '{{.Names}}' | grep -q '^sylvia-rabbitmq$'; then
-    if docker ps --format '{{.Names}}' | grep -q '^sylvia-rabbitmq$'; then
-        echo "  RabbitMQ already running"
+if [ "$MQ_MODE" = "amqp" ]; then
+    # Start RabbitMQ
+    echo ""
+    echo "Starting RabbitMQ..."
+    if docker ps -a --format '{{.Names}}' | grep -q '^sylvia-rabbitmq$'; then
+        if docker ps --format '{{.Names}}' | grep -q '^sylvia-rabbitmq$'; then
+            echo "  RabbitMQ already running"
+        else
+            docker start sylvia-rabbitmq > /dev/null || start_failed sylvia-rabbitmq
+            echo "  RabbitMQ started"
+        fi
+        if ! docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' sylvia-rabbitmq | grep -q '/conf/certs'; then
+            echo "  Warning: AMQPS is disabled in this container. Remove it with 'docker rm -f sylvia-rabbitmq' to enable AMQPS"
+        fi
     else
-        docker start sylvia-rabbitmq > /dev/null || start_failed sylvia-rabbitmq
+        run_container sylvia-rabbitmq \
+            -p 5671:5671 \
+            -p 5672:5672 \
+            -p 15672:15672 \
+            -v "$SCRIPT_DIR/rabbitmq.conf":"/etc/rabbitmq/rabbitmq.conf":ro \
+            -v "$SCRIPT_DIR/certificates":"/conf/certs":ro \
+            rabbitmq:$RABBITMQ_VERSION-management-alpine
         echo "  RabbitMQ started"
     fi
-    if ! docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' sylvia-rabbitmq | grep -q '/conf/certs'; then
-        echo "  Warning: AMQPS is disabled in this container. Remove it with 'docker rm -f sylvia-rabbitmq' to enable AMQPS"
+fi
+
+if [ "$MQ_MODE" = "rumqttd" ]; then
+    # The built-in rumqttd uses the ports of EMQX.
+    if docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^sylvia-emqx$'; then
+        echo ""
+        echo "Stopping EMQX for rumqttd..."
+        docker stop sylvia-emqx > /dev/null
+        echo "  EMQX stopped"
     fi
 else
-    run_container sylvia-rabbitmq \
-        -p 5671:5671 \
-        -p 5672:5672 \
-        -p 15672:15672 \
-        -v "$SCRIPT_DIR/rabbitmq.conf":"/etc/rabbitmq/rabbitmq.conf":ro \
-        -v "$SCRIPT_DIR/certificates":"/conf/certs":ro \
-        rabbitmq:$RABBITMQ_VERSION-management-alpine
-    echo "  RabbitMQ started"
-fi
-
-# Start EMQX
-echo ""
-echo "Starting EMQX..."
-if docker ps --format '{{.Names}}' | grep -q '^sylvia-emqx$'; then
-    echo "  EMQX already running"
-else
-    docker rm sylvia-emqx > /dev/null 2>&1 || true
-    run_container sylvia-emqx \
-        -p 1883:1883 \
-        -p 8883:8883 \
-        -p 18083:18083 \
-        -v "$SCRIPT_DIR/emqx.conf":"/opt/emqx/etc/emqx.conf" \
-        -v "$SCRIPT_DIR/certificates":"/conf/certs":ro \
-        emqx/emqx:$EMQX_VERSION
-    echo "  EMQX started"
-fi
-
-# Check if config already has EMQX API key
-EXISTING_API_KEY=$(grep -oP '"apiKey": "\K[^"]+' "$CONFIG_FILE" || true)
-
-if [ -n "$EXISTING_API_KEY" ]; then
-    # Config already has EMQX credentials, use as-is
+    # Start EMQX
     echo ""
-    echo "Using existing EMQX API key from config"
-    cp "$CONFIG_FILE" "$RUNTIME_CONFIG"
-else
-    # Wait for EMQX and create API key
+    echo "Starting EMQX..."
+    if docker ps --format '{{.Names}}' | grep -q '^sylvia-emqx$'; then
+        echo "  EMQX already running"
+    else
+        docker rm sylvia-emqx > /dev/null 2>&1 || true
+        run_container sylvia-emqx \
+            -p 1883:1883 \
+            -p 8883:8883 \
+            -p 18083:18083 \
+            -v "$SCRIPT_DIR/emqx.conf":"/opt/emqx/etc/emqx.conf" \
+            -v "$SCRIPT_DIR/certificates":"/conf/certs":ro \
+            emqx/emqx:$EMQX_VERSION
+        echo "  EMQX started"
+    fi
+fi
+
+# Waits for the EMQX API.
+wait_emqx() {
     echo ""
     echo "Waiting for EMQX..."
     for i in {1..180}; do
         if curl -sf http://localhost:18083/api/v5/status > /dev/null 2>&1; then
             echo "  EMQX ready"
-            break
+            return
         fi
         if [ $i -eq 180 ]; then
             echo "Error: EMQX did not become ready in time"
@@ -185,6 +204,23 @@ else
         fi
         sleep 1
     done
+}
+
+# Check if config already has EMQX API key
+EXISTING_API_KEY=$(grep -oP '"apiKey": "\K[^"]+' "$CONFIG_FILE" || true)
+
+if [ "$MQ_MODE" = "rumqttd" ]; then
+    cp "$CONFIG_FILE" "$RUNTIME_CONFIG"
+elif [ -n "$EXISTING_API_KEY" ]; then
+    # Config already has EMQX credentials, use as-is
+    echo ""
+    echo "Using existing EMQX API key from config"
+    EMQX_API_KEY="$EXISTING_API_KEY"
+    EMQX_API_SECRET=$(grep -oP '"apiSecret": "\K[^"]+' "$CONFIG_FILE" || true)
+    cp "$CONFIG_FILE" "$RUNTIME_CONFIG"
+else
+    # Wait for EMQX and create API key
+    wait_emqx
 
     echo ""
     echo "Creating EMQX API key..."
@@ -210,6 +246,44 @@ fi
 
 if [ "$DB_MODE" = "mongodb" ]; then
     sed -i 's/"engine": "sqlite"/"engine": "mongodb"/g' "$RUNTIME_CONFIG"
+fi
+
+# MQTT URL of the internal channels of broker and data (default: amqp://localhost)
+MQ_URL=""
+if [ "$MQ_MODE" = "mqtt" ]; then
+    # A superuser for the internal channels, with a new password for every start
+    [ -n "$EXISTING_API_KEY" ] && wait_emqx
+    echo ""
+    echo "Creating EMQX user for internal channels..."
+    MQTT_USER="sylvia-iot"
+    MQTT_PASSWORD=$(openssl rand -hex 16)
+    EMQX_USERS_API="http://localhost:18083/api/v5/authentication/password_based:built_in_database/users"
+    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$EMQX_USERS_API" \
+        -u "$EMQX_API_KEY:$EMQX_API_SECRET" \
+        -H "Content-Type: application/json" \
+        -d "{\"user_id\":\"$MQTT_USER\",\"password\":\"$MQTT_PASSWORD\",\"is_superuser\":true}")
+    if [ "$HTTP_CODE" = "409" ]; then
+        HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X PUT "$EMQX_USERS_API/$MQTT_USER" \
+            -u "$EMQX_API_KEY:$EMQX_API_SECRET" \
+            -H "Content-Type: application/json" \
+            -d "{\"password\":\"$MQTT_PASSWORD\",\"is_superuser\":true}")
+    fi
+    if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ]; then
+        echo "Error: Could not create EMQX user $MQTT_USER ($HTTP_CODE)"
+        exit 1
+    fi
+    echo "  EMQX user created: $MQTT_USER"
+    MQ_URL="mqtt://$MQTT_USER:$MQTT_PASSWORD@localhost"
+elif [ "$MQ_MODE" = "rumqttd" ]; then
+    sed -i 's/"mqtt": "emqx"/"mqtt": "rumqttd"/' "$RUNTIME_CONFIG"
+    MQ_URL="mqtt://localhost"
+fi
+if [ -n "$MQ_URL" ]; then
+    CH="{ \"url\": \"$MQ_URL\" }"
+    BROKER_CH="\"mqChannels\": { \"unit\": $CH, \"application\": $CH, \"network\": $CH, \"device\": $CH, \"deviceRoute\": $CH, \"networkRoute\": $CH },"
+    DATA_CH="\"mqChannels\": { \"broker\": $CH, \"coremgr\": $CH },"
+    sed -i -e "s|^    \"broker\": {|&\n        $BROKER_CH|" \
+        -e "s|^    \"data\": {|&\n        $DATA_CH|" "$RUNTIME_CONFIG"
 fi
 
 if $START_GUI; then
@@ -339,6 +413,8 @@ done
 # Initialize platform data (unit, network, application)
 BASE_URL="http://localhost:1080"
 MQ_PASSWORD="password"
+HOST_URI="amqp://localhost"
+[ "$MQ_MODE" != "amqp" ] && HOST_URI="mqtt://localhost"
 
 echo ""
 echo "Initializing platform data..."
@@ -413,7 +489,7 @@ if [ -n "$ACCESS_TOKEN" ]; then
         NET_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/coremgr/api/v1/network" \
             -H "Content-Type: application/json" \
             -H "$AUTH_HEADER" \
-            -d "{\"data\":{\"code\":\"lora-ifroglab\",\"unitId\":\"$UNIT_ID\",\"hostUri\":\"amqp://localhost\",\"name\":\"LoRa iFrogLab\"}}")
+            -d "{\"data\":{\"code\":\"lora-ifroglab\",\"unitId\":\"$UNIT_ID\",\"hostUri\":\"$HOST_URI\",\"name\":\"LoRa iFrogLab\"}}")
         HTTP_CODE=$(echo "$NET_RESPONSE" | tail -1)
         BODY=$(echo "$NET_RESPONSE" | head -1)
         if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
@@ -431,7 +507,7 @@ if [ -n "$ACCESS_TOKEN" ]; then
         APP_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/coremgr/api/v1/application" \
             -H "Content-Type: application/json" \
             -H "$AUTH_HEADER" \
-            -d "{\"data\":{\"code\":\"test-app\",\"unitId\":\"$UNIT_ID\",\"hostUri\":\"amqp://localhost\",\"name\":\"App Demo\"}}")
+            -d "{\"data\":{\"code\":\"test-app\",\"unitId\":\"$UNIT_ID\",\"hostUri\":\"$HOST_URI\",\"name\":\"App Demo\"}}")
         HTTP_CODE=$(echo "$APP_RESPONSE" | tail -1)
         BODY=$(echo "$APP_RESPONSE" | head -1)
         if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; then
@@ -467,6 +543,12 @@ if [ -n "$WITH_SERVICES" ]; then
         SVC_CONFIG=""
         if [ -f "$SCRIPT_DIR/config-${service}.json5" ]; then
             SVC_CONFIG="-f $SCRIPT_DIR/config-${service}.json5"
+            if [ "$MQ_MODE" != "amqp" ]; then
+                # MQTT has no virtual hosts
+                sed 's|"mqUri": "amqp://\([^@]*@localhost\)/[^"]*"|"mqUri": "mqtt://\1"|' \
+                    "$SCRIPT_DIR/config-${service}.json5" > "$SCRIPT_DIR/config-${service}.runtime.json5"
+                SVC_CONFIG="-f $SCRIPT_DIR/config-${service}.runtime.json5"
+            fi
         fi
         echo "Starting $service..."
         nohup "$SCRIPT_DIR/$service" $SVC_CONFIG > "$SCRIPT_DIR/${service}.log" 2>&1 &
