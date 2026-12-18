@@ -13,7 +13,7 @@ cat > server.ext <<EXT
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
-subjectAltName=DNS:localhost,DNS:sylvia-iot,DNS:sylvia-iot.internal,DNS:*.sylvia-iot.internal,IP:127.0.0.1,IP:::1
+subjectAltName=DNS:localhost,DNS:sylvia-iot,DNS:sylvia-iot.internal,DNS:*.sylvia-iot.internal,DNS:sylvia-iot.woofdogtw.github.io,IP:127.0.0.1,IP:::1
 EXT
 openssl x509 -req -in server.csr -CA sylvia-iot-ca.crt -CAkey ca.key -CAcreateserial -days 3650 \
     -extfile server.ext -out sylvia-iot.crt

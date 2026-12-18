@@ -202,7 +202,7 @@ services:
         echo "basicConstraints=critical,CA:FALSE" > server.ext
         echo "keyUsage=critical,digitalSignature,keyEncipherment" >> server.ext
         echo "extendedKeyUsage=serverAuth" >> server.ext
-        echo "subjectAltName=DNS:localhost,DNS:sylvia-iot,DNS:sylvia-iot.internal,DNS:*.sylvia-iot.internal,IP:127.0.0.1,IP:::1" >> server.ext
+        echo "subjectAltName=DNS:localhost,DNS:sylvia-iot,DNS:sylvia-iot.internal,DNS:*.sylvia-iot.internal,DNS:sylvia-iot.woofdogtw.github.io,IP:127.0.0.1,IP:::1" >> server.ext
         openssl x509 -req -in server.csr -CA /certs/sylvia-iot-ca.crt -CAkey ca.key \
           -CAcreateserial -CAserial ca.srl -days 3650 -extfile server.ext \
           -out /certs/sylvia-iot.crt
@@ -318,6 +318,7 @@ services:
       - AUTH_DB_MONGODB_URL=mongodb://mongodb:27017
       - AUTH_DB_MONGODB_DATABASE=sylvia-iot-auth
       - AUTH_LOGIN_TRUSTED_PROXIES=["172.16.0.0/12"]
+      - AUTH_SELF_DEV=true
       - BROKER_AUTH=http://localhost:1080/auth
       - BROKER_DB_ENGINE=mongodb
       - BROKER_DB_MONGODB_URL=mongodb://mongodb:27017

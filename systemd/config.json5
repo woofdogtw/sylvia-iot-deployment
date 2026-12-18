@@ -15,7 +15,8 @@
                 "url": "mongodb://localhost:27017",
                 "database": "sylvia-iot-auth"
             }
-        }
+        },
+        "selfDev": true
     },
     "broker": {
         "auth": "http://localhost:1080/auth",
