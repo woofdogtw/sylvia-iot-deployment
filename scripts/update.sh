@@ -214,6 +214,8 @@ install_component() {
             # Update redirectUri from port 9000 to 1080 (served by main binary)
             sed -i "s|http://localhost:9000/|http://localhost:1080/|g" \
                 "$SCRIPT_DIR/static/js/config.js"
+            # Match auth.selfDev of config.json5
+            sed -i "s|selfDev: false|selfDev: true|" "$SCRIPT_DIR/static/js/config.js"
             ;;
         plugin)
             # Ensure GUI is installed (needed for config.js)

@@ -25,7 +25,7 @@ Deployment toolkit for the [Sylvia-IoT](https://github.com/woofdogtw/sylvia-iot-
 
 ### Self-service developers
 
-All deployments enable `auth.selfDev` (`AUTH_SELF_DEV`) for demonstration, so every user can get the `dev` role to manage OAuth2 clients. Disable it for production if users must not create clients by themselves.
+All deployments enable `auth.selfDev` (`AUTH_SELF_DEV`) of the server and `auth.selfDev` in `config.js` of the GUI (the Developer toggle of the profile) for demonstration, so every user can get the `dev` role to manage OAuth2 clients. Disable both for production if users must not create clients by themselves.
 
 ### Upgrading from Sylvia-IoT 0.4
 

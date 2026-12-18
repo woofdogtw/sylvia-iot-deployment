@@ -187,6 +187,8 @@ if $INSTALL_GUI; then
         rm -f /tmp/sylvia-iot-gui.tar.xz
         sed -i "s|http://localhost:9000/|http://localhost:1080/|g" \
             "$SHARE_DIR/static/js/config.js"
+        # Match auth.selfDev of config.json5
+        sed -i "s|selfDev: false|selfDev: true|" "$SHARE_DIR/static/js/config.js"
         echo "  GUI installed"
     else
         echo "  GUI already installed, skipping"

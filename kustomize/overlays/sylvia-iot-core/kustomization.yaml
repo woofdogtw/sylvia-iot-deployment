@@ -47,7 +47,7 @@ images:
     newTag: 0.6.1
   - name: sylvia-iot-gui
     newName: woofdogtw/sylvia-iot-gui
-    newTag: 0.1.4
+    newTag: 0.1.5
 
 patches:
   - path: replicas-sylvia-iot.yaml

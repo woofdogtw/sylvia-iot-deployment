@@ -59,7 +59,7 @@ spec:
                 PC="$PC  appDemo: { baseUrl: '/app-demo' },\n"
                 PA="$PA'/js/plugins/plugin-app-demo.js', "
               fi
-              printf "window.config = {\n  auth: {\n    baseUrl: '/auth',\n    clientId: 'sylvia-iot-gui',\n    redirectUri: '$BASE/#/auth/callback',\n    scopes: [],\n  },\n  coremgr: { baseUrl: '/coremgr' },\n  data: { baseUrl: '/data' },\n${PC}  plugins: [${PA}],\n}\n" \
+              printf "window.config = {\n  auth: {\n    baseUrl: '/auth',\n    clientId: 'sylvia-iot-gui',\n    redirectUri: '$BASE/#/auth/callback',\n    scopes: [],\n    selfDev: true,\n  },\n  coremgr: { baseUrl: '/coremgr' },\n  data: { baseUrl: '/data' },\n${PC}  plugins: [${PA}],\n}\n" \
                 > /usr/share/nginx/html/js/config.js
               echo "config.js generated (host: $BASE)"
               exec nginx -g 'daemon off;'
