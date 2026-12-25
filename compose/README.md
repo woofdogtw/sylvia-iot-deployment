@@ -53,8 +53,8 @@ Edit `.env` to configure:
 | `REDIS_VERSION` | `8.12.2` | Redis image tag |
 | `RABBITMQ_VERSION` | `4.4.2` | RabbitMQ image tag |
 | `EMQX_VERSION` | `6.3.3` | EMQX image tag |
-| `SYLVIA_IOT_CORE_VERSION` | `0.6.1` | sylvia-iot-core image tag |
-| `SYLVIA_IOT_GUI_VERSION` | `0.1.5` | sylvia-iot-gui image tag |
+| `SYLVIA_IOT_CORE_VERSION` | `0.6.2` | sylvia-iot-core image tag |
+| `SYLVIA_IOT_GUI_VERSION` | `0.1.6` | sylvia-iot-gui image tag |
 | `GUI_HOST` | `localhost` | Hostname for GUI redirect URIs |
 | `GUI_PORT` | `80` | GUI listen port |
 | `GUI_HTTPS_PORT` | `443` | GUI HTTPS listen port |
